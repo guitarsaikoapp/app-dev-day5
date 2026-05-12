@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>趣味の投票アプリ</title>
+    <title>趣味の投票アプリ (API連携版)</title>
     <style>
         :root {
             --primary-color: #4a90e2;
@@ -110,16 +110,6 @@
             width: 0%;
             transition: width 0.3s ease-out;
         }
-
-        .actions {
-            margin-top: 2rem;
-            text-align: center;
-        }
-
-        .btn-reset {
-            background-color: #e74c3c;
-            font-size: 0.8rem;
-        }
     </style>
 </head>
 <body>
@@ -131,7 +121,22 @@
 
     <section id="voting-area">
         <ul id="vote-list">
-            <!-- JavaScriptで動的に生成 -->
+            <li class="voting-item">
+                <span>読書</span>
+                <button onclick="castVote('読書')">読書に投票</button>
+            </li>
+            <li class="voting-item">
+                <span>映画鑑賞</span>
+                <button onclick="castVote('映画鑑賞')">映画鑑賞に投票</button>
+            </li>
+            <li class="voting-item">
+                <span>キャンプ</span>
+                <button onclick="castVote('キャンプ')">キャンプに投票</button>
+            </li>
+            <li class="voting-item">
+                <span>旅行</span>
+                <button onclick="castVote('旅行')">旅行に投票</button>
+            </li>
         </ul>
     </section>
 
@@ -141,75 +146,64 @@
             <!-- JavaScriptで動的に生成 -->
         </ul>
     </section>
-
-    <div class="actions">
-        <button class="btn-reset" onclick="resetVotes()">投票をリセット</button>
-    </div>
 </div>
 
 <script>
-    const hobbies = [
-        { id: 'reading', name: '読書' },
-        { id: 'movies', name: '映画鑑賞' },
-        { id: 'camping', name: 'キャンプ' },
-        { id: 'travel', name: '旅行' }
-    ];
+    const hobbies = ['読書', '映画鑑賞', 'キャンプ', '旅行'];
 
-    let votes = JSON.parse(localStorage.getItem('hobbyVotes')) || {
-        reading: 0,
-        movies: 0,
-        camping: 0,
-        travel: 0
-    };
+    window.onload = loadResults;
 
-    function render() {
-        const voteList = document.getElementById('vote-list');
-        const resultList = document.getElementById('result-list');
-        
-        voteList.innerHTML = hobbies.map(hobby => {
-            return '<li class="voting-item">' +
-                '<span>' + hobby.name + '</span>' +
-                '<button onclick="castVote(\'' + hobby.id + '\')">' + hobby.name + 'に投票</button>' +
-                '</li>';
-        }).join('');
+    async function loadResults() {
+        try {
+            const response = await fetch('/votes');
+            const data = await response.json();
+            
+            const voteMap = {};
+            data.forEach(item => {
+                voteMap[item.option] = item.count;
+            });
 
-        const totalVotes = Object.values(votes).reduce((a, b) => a + b, 0);
-        
-        resultList.innerHTML = hobbies.map(hobby => {
-            const count = votes[hobby.id];
-            const percentage = totalVotes === 0 ? 0 : Math.round((count / totalVotes) * 100);
-            return '<li class="result-item">' +
-                    '<div class="result-label">' +
-                        '<span>' + hobby.name + '</span>' +
-                        '<span>' + count + ' 票 (' + percentage + '%)</span>' +
-                    '</div>' +
-                    '<div class="progress-bar-bg">' +
-                        '<div class="progress-bar-fill" style="width: ' + percentage + '%"></div>' +
-                    '</div>' +
-                '</li>';
-        }).join('');
-
-        localStorage.setItem('hobbyVotes', JSON.stringify(votes));
-    }
-
-    function castVote(id) {
-        votes[id]++;
-        render();
-    }
-
-    function resetVotes() {
-        if (confirm('全ての投票をリセットしますか？')) {
-            votes = {
-                reading: 0,
-                movies: 0,
-                camping: 0,
-                travel: 0
-            };
-            render();
+            const totalVotes = data.reduce((sum, item) => sum + item.count, 0);
+            const resultList = document.getElementById('result-list');
+            
+            resultList.innerHTML = hobbies.map(hobby => {
+                const count = voteMap[hobby] || 0;
+                const percentage = totalVotes === 0 ? 0 : Math.round((count / totalVotes) * 100);
+                return '<li class="result-item">' +
+                        '<div class="result-label">' +
+                            '<span>' + hobby + '</span>' +
+                            '<span>' + count + ' 票 (' + percentage + '%)</span>' +
+                        '</div>' +
+                        '<div class="progress-bar-bg">' +
+                            '<div class="progress-bar-fill" style="width: ' + percentage + '%"></div>' +
+                        '</div>' +
+                    '</li>';
+            }).join('');
+        } catch (error) {
+            console.error('結果の取得に失敗しました:', error);
         }
     }
 
-    render();
+    async function castVote(optionName) {
+        try {
+            const response = await fetch('/vote', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ option: optionName })
+            });
+
+            if (response.ok) {
+                await loadResults();
+            } else {
+                alert('投票に失敗しました');
+            }
+        } catch (error) {
+            console.error('投票エラー:', error);
+            alert('サーバーとの通信に失敗しました');
+        }
+    }
 </script>
 
 </body>
