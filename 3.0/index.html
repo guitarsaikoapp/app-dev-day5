@@ -115,47 +115,128 @@
 <body>
 
 <div id="app">
-    <header>
-        <h1>好きな趣味に投票しよう！</h1>
-    </header>
-
-    <section id="voting-area">
-        <ul id="vote-list">
-            <li class="voting-item">
-                <span>読書</span>
-                <button onclick="castVote('読書')">読書に投票</button>
-            </li>
-            <li class="voting-item">
-                <span>映画鑑賞</span>
-                <button onclick="castVote('映画鑑賞')">映画鑑賞に投票</button>
-            </li>
-            <li class="voting-item">
-                <span>キャンプ</span>
-                <button onclick="castVote('キャンプ')">キャンプに投票</button>
-            </li>
-            <li class="voting-item">
-                <span>旅行</span>
-                <button onclick="castVote('旅行')">旅行に投票</button>
-            </li>
-        </ul>
+    <!-- ログインエリア (初期状態で表示) -->
+    <section id="login-area">
+        <header>
+            <h1>ログイン</h1>
+        </header>
+        <div style="display: flex; flex-direction: column; gap: 1rem;">
+            <input type="text" id="username" placeholder="ユーザー名" style="padding: 0.75rem; border-radius: 8px; border: 1px solid #ccc;">
+            <input type="password" id="password" placeholder="パスワード" style="padding: 0.75rem; border-radius: 8px; border: 1px solid #ccc;">
+            <button onclick="login()" style="background-color: var(--primary-color);">ログイン</button>
+        </div>
+        <p id="login-error" style="color: red; text-align: center; margin-top: 1rem;"></p>
     </section>
 
-    <section id="results-area">
-        <h2>現在の投票結果</h2>
-        <ul id="result-list">
-            <!-- JavaScriptで動的に生成 -->
-        </ul>
-    </section>
+    <!-- アプリメインコンテンツ -->
+    <div id="app-content" style="display: none;">
+        <header style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+            <h1 style="margin: 0; font-size: 1.2rem;">好きな趣味に投票しよう！</h1>
+            <button onclick="logout()" style="background-color: #e74c3c; padding: 0.4rem 0.8rem; font-size: 0.8rem;">ログアウト</button>
+        </header>
+
+        <section id="voting-area">
+            <ul id="vote-list">
+                <li class="voting-item">
+                    <span>読書</span>
+                    <button onclick="castVote('読書')">読書に投票</button>
+                </li>
+                <li class="voting-item">
+                    <span>映画鑑賞</span>
+                    <button onclick="castVote('映画鑑賞')">映画鑑賞に投票</button>
+                </li>
+                <li class="voting-item">
+                    <span>キャンプ</span>
+                    <button onclick="castVote('キャンプ')">キャンプに投票</button>
+                </li>
+                <li class="voting-item">
+                    <span>旅行</span>
+                    <button onclick="castVote('旅行')">旅行に投票</button>
+                </li>
+            </ul>
+        </section>
+
+        <section id="results-area">
+            <h2>現在の投票結果</h2>
+            <ul id="result-list">
+                <!-- JavaScriptで動的に生成 -->
+            </ul>
+        </section>
+    </div>
 </div>
 
 <script>
     const hobbies = ['読書', '映画鑑賞', 'キャンプ', '旅行'];
 
-    window.onload = loadResults;
+    window.onload = checkAuth;
+
+    async function checkAuth() {
+        try {
+            const response = await fetch('/auth-status');
+            const data = await response.json();
+            
+            if (data.loggedIn) {
+                showApp();
+            } else {
+                showLogin();
+            }
+        } catch (error) {
+            console.error('認証状態の確認に失敗しました:', error);
+            showLogin();
+        }
+    }
+
+    function showLogin() {
+        document.getElementById('login-area').style.display = 'block';
+        document.getElementById('app-content').style.display = 'none';
+    }
+
+    function showApp() {
+        document.getElementById('login-area').style.display = 'none';
+        document.getElementById('app-content').style.display = 'block';
+        loadResults();
+    }
+
+    async function login() {
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+        const errorElement = document.getElementById('login-error');
+
+        try {
+            const response = await fetch('/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+
+            if (response.ok) {
+                errorElement.textContent = '';
+                showApp();
+            } else {
+                errorElement.textContent = 'ユーザー名またはパスワードが正しくありません';
+            }
+        } catch (error) {
+            console.error('ログインエラー:', error);
+            errorElement.textContent = 'サーバーとの通信に失敗しました';
+        }
+    }
+
+    async function logout() {
+        try {
+            await fetch('/logout', { method: 'POST' });
+            showLogin();
+        } catch (error) {
+            console.error('ログアウトエラー:', error);
+        }
+    }
 
     async function loadResults() {
         try {
             const response = await fetch('/votes');
+            if (response.status === 401) {
+                showLogin();
+                return;
+            }
             const data = await response.json();
             
             const voteMap = {};
@@ -196,6 +277,8 @@
 
             if (response.ok) {
                 await loadResults();
+            } else if (response.status === 401) {
+                showLogin();
             } else {
                 alert('投票に失敗しました');
             }
